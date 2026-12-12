@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Franck-Hertz-Versuch – Simulation</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#ffffff; --text:#1d2733; --muted:#5d6b7a; --line:#d5dbe3; --blue:#1f4e79; --accent:#d35400; --vio:#8e44ad; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", Arial, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:14px 22px 6px; }
+  h1 { margin:0; font-size:22px; font-weight:600; color:var(--blue); }
+  header p { margin:4px 0 0; color:var(--muted); font-size:14px; }
+  main { display:grid; grid-template-columns: minmax(0, 1fr) 300px; gap:16px; padding:12px 22px 22px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card h2 { margin:0 0 8px; font-size:15px; font-weight:600; color:var(--blue); }
+  canvas { width:100%; display:block; }
+  .ctrl { margin-bottom:14px; }
+  .ctrl label { display:flex; justify-content:space-between; font-size:14px; margin-bottom:4px; }
+  .ctrl label b { font-variant-numeric: tabular-nums; }
+  input[type=range] { width:100%; }
+  .btnrow { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  button { font:inherit; font-size:13px; padding:6px 10px; border-radius:6px; border:1px solid #b9c3cf; background:#fff; cursor:pointer; }
+  button:hover { background:#eef3f8; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  button.primary:hover { background:#173b5c; }
+  select { font:inherit; font-size:14px; width:100%; padding:4px; }
+  .readout { display:grid; grid-template-columns:1fr 1fr; gap:6px; font-size:13px; }
+  .readout div { background:#f1f4f8; border-radius:6px; padding:6px 8px; }
+  .readout b { display:block; font-size:17px; color:var(--blue); font-variant-numeric: tabular-nums; }
+  .legend { font-size:12.5px; color:var(--muted); line-height:1.6; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align:middle; margin-right:5px; }
+  .check { font-size:13.5px; display:flex; align-items:center; gap:6px; margin:4px 0; }
+  .stack > .card + .card { margin-top:16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Franck-Hertz-Versuch mit Quecksilber – Simulation</h1>
+  <p>Erhöhe die Beschleunigungsspannung U<sub>B</sub> schrittweise und beobachte die Stöße in der Röhre, die Energie der Elektronen und die entstehende Franck-Hertz-Kurve.</p>
+</header>
+<main>
+  <div class="stack">
+    <div class="card">
+      <h2>Röhre: Kathode K – Gitter G – Auffangelektrode A</h2>
+      <canvas id="tube"></canvas>
+    </div>
+    <div class="card">
+      <h2>Kinetische Energie der Elektronen in Abhängigkeit vom Ort</h2>
+      <canvas id="energy"></canvas>
+    </div>
+    <div class="card">
+      <h2>Franck-Hertz-Kurve: Auffängerstrom I<sub>A</sub> in Abhängigkeit von U<sub>B</sub></h2>
+      <canvas id="plot"></canvas>
+    </div>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <h2>Einstellungen</h2>
+      <div class="ctrl">
+        <label><span>Beschleunigungsspannung U<sub>B</sub></span> <b id="ubv">0,0 V</b></label>
+        <input id="ub" type="range" min="0" max="30" step="0.1" value="0">
+        <div class="btnrow">
+          <button id="m1">− 0,5 V</button><button id="p1">+ 0,5 V</button>
+          <button id="meas" class="primary">Messpunkt aufnehmen</button>
+        </div>
+      </div>
+      <div class="ctrl">
+        <label><span>Gegenspannung U<sub>G</sub></span> <b id="ugv">1,5 V</b></label>
+        <input id="ug" type="range" min="0" max="3" step="0.1" value="1.5">
+      </div>
+      <div class="ctrl">
+        <label><span>Kontaktspannung U<sub>K</sub></span> <b id="ukv">2,0 V</b></label>
+        <input id="uk" type="range" min="0" max="3" step="0.1" value="2.0">
+      </div>
+      <div class="ctrl">
+        <label>Dichte des Hg-Dampfs (Ofentemperatur)</label>
+        <select id="dens">
+          <option value="0.12">gering (Ofen zu kalt)</option>
+          <option value="0.045" selected>mittel (ca. 180 °C)</option>
+          <option value="0.02">hoch (Ofen sehr heiß)</option>
+        </select>
+      </div>
+      <div class="ctrl">
+        <label>Zeitlupe</label>
+        <input id="speed" type="range" min="0.2" max="2" step="0.1" value="1">
+      </div>
+      <div class="btnrow">
+        <button id="auto" class="primary">Messreihe 0 → 30 V</button>
+        <button id="pause">Pause</button>
+        <button id="clear">Diagramm löschen</button>
+      </div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="guides"> <span>Hilfslinien bei U<sub>K</sub> + n · 4,9 V</span></label>
+      <label class="check"><input type="checkbox" id="elastic" checked> elastische Stöße anzeigen</label>
+    </div>
+    <div class="card">
+      <h2>Messwerte</h2>
+      <div class="readout">
+        <div>U<sub>B</sub><b id="r_ub">0,0 V</b></div>
+        <div>I<sub>A</sub> (willk. Einh.)<b id="r_ia">–</b></div>
+        <div>Anregungen pro s<b id="r_exc">0</b></div>
+        <div>Elektronen an A pro s<b id="r_col">0</b></div>
+      </div>
+    </div>
+    <div class="card legend">
+      <h2>Legende</h2>
+      <div><span class="dot" style="background:#2e86de"></span>Elektron (Farbe: Energie, orange ab 4,9 eV)</div>
+      <div><span class="dot" style="background:#b8c0c8"></span>Hg-Atom</div>
+      <div><span class="dot" style="background:#8e44ad"></span>angeregtes Hg-Atom, sendet UV-Photon (254 nm) aus</div>
+      <div><span class="dot" style="background:#e5e8ec;border:1px solid #9aa5b1"></span>elastischer Stoß (kein Energieverlust)</div>
+      <p style="margin:8px 0 0">Modell: Anregungsenergie 4,9 eV, Ionisierungsenergie 10,4 eV. Durch elastische Stöße fliegen die Elektronen am Gitter in verschiedene Richtungen; gegen das Gegenfeld zählt nur der Energieanteil in Richtung A. Knapp über 4,9 eV ist ein anregender Stoß noch unwahrscheinlich; die Wahrscheinlichkeit wächst mit der Energie. Mit steigender Spannung werden mehr Elektronen von der Kathode abgesaugt. Jeder Messpunkt wird aus vielen simulierten Elektronen berechnet.</p>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+const EA = 4.9, EION = 10.4, GAP = 0.2;       // GAP: Abstand G–A relativ zu K–G
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => v.toFixed(d).replace(".", ",");
+const state = { ub: 0, ug: 1.5, uk: 2.0, lam: 0.045, speed: 1, paused: false, auto: false, guides: false, showElastic: true };
+let points = [];                               // {u, i}
+
+// ---------- Physik ----------
+const ueff = () => state.ub - state.uk;
+const sigmaInel = E => E < EA ? 0 : Math.min(1, (E - EA) / 0.4);
+const sigmaIon = E => E < EION ? 0 : Math.min(1, (E - EION) / 3) * 0.6;
+const emission = u => Math.pow(Math.max(u - state.uk, 0) + 0.6, 1.5);   // Raumladung: mehr Elektronen bei größerer Spannung
+const thermal = () => Math.min(-0.3 * Math.log(1 - Math.random()), 1.2);
+// Durch elastische Stöße fliegen die Elektronen nicht genau in Richtung A: nur der Anteil cos²θ ihrer Energie zählt gegen das Gegenfeld
+const passProb = EG => EG <= state.ug ? 0 : 1 - Math.sqrt(state.ug / EG);
+
+function measure(N = 2500) {
+  const U = ueff(), lam = state.lam, dx = 0.002, ug = state.ug;
+  let collected = 0, queue = [];
+  for (let n = 0; n < N; n++) queue.push([0, thermal()]);
+  let guard = 0;
+  while (queue.length && guard < 6 * N) {
+    guard++;
+    let [x, E0] = queue.pop(); let loss = 0, alive = true;
+    const xs = x;
+    while (x < 1) {
+      x += dx;
+      const E = E0 + U * (x - xs) - loss;
+      if (E < 0) { alive = false; break; }
+      if (E >= EA && Math.random() < dx / lam * sigmaInel(E)) { loss += EA; continue; }
+      if (E >= EION && Math.random() < dx / lam * sigmaIon(E)) { loss += EION; queue.push([x, 0.05]); }
+    }
+    if (alive) { const EG = E0 + U * (1 - xs) - loss; collected += passProb(EG); }
+  }
+  return emission(state.ub) * collected / N;
+}
+
+// ---------- Canvas-Hilfen ----------
+function setup(cv, h) {
+  const r = window.devicePixelRatio || 1, w = cv.clientWidth;
+  cv.width = w * r; cv.height = h * r; cv.style.height = h + "px";
+  const c = cv.getContext("2d"); c.setTransform(r, 0, 0, r, 0, 0); return { c, w, h };
+}
+let T, EN, P;
+function resize() { T = setup($("tube"), 230); EN = setup($("energy"), 210); P = setup($("plot"), 280); layoutAtoms(); }
+
+// Geometrie der Röhre
+function geo() {
+  const left = 60, right = T.w - 40;
+  const span = right - left;
+  const xK = left, xG = left + span / (1 + GAP), xA = right;
+  return { xK, xG, xA, top: 40, bot: 200 };
+}
+const toPx = (x, g) => x <= 1 ? g.xK + x * (g.xG - g.xK) : g.xG + (x - 1) / GAP * (g.xA - g.xG);
+
+// ---------- Visuelle Simulation ----------
+let atoms = [], electrons = [], photons = [], flashA = 0;
+let excCount = 0, colCount = 0, rateExc = 0, rateCol = 0, rateT = 0;
+function layoutAtoms() {
+  const g = geo(); atoms = [];
+  const n = state.lam < 0.03 ? 75 : state.lam < 0.08 ? 50 : 22;
+  for (let i = 0; i < n; i++) atoms.push({ x: 0.04 + Math.random() * 0.92, y: g.top + 18 + Math.random() * (g.bot - g.top - 36), glow: 0, el: 0 });
+}
+function spawn(dt) {
+  const rate = 4 + 2.5 * Math.sqrt(emission(state.ub));
+  let k = rate * dt * state.speed;
+  while (k > 0 && electrons.length < 450) {
+    if (Math.random() < k) { const g = geo(); electrons.push({ x: 0, E0: thermal(), xs: 0, loss: 0, y: g.top + 15 + Math.random() * (g.bot - g.top - 30), dir: 1, Eg: null }); }
+    k -= 1;
+  }
+}
+function energyOf(e) {
+  if (e.x <= 1 || e.Eg === null) return e.E0 + ueff() * (Math.min(e.x, 1) - e.xs) - e.loss;
+  return e.Eg - state.ug * (e.x - 1) / GAP;
+}
+function nearestAtom(e) {
+  let best = null, bd = 1e9; const g = geo(), px = toPx(e.x, g);
+  for (const a of atoms) { const d = Math.hypot(toPx(a.x, g) - px, a.y - e.y); if (d < bd) { bd = d; best = a; } }
+  return best;
+}
+function step(dt) {
+  dt *= state.speed;
+  spawn(dt / state.speed);
+  const lam = state.lam, keep = [];
+  for (const e of electrons) {
+    const E = Math.max(energyOf(e), 0);
+    const v = 0.16 + 0.5 * Math.sqrt(E / 10);
+    let dx = v * dt * e.dir;
+    if (e.x < 1 && e.dir > 0) {
+      const nx = Math.min(e.x + dx, 1.0000001);
+      const d = nx - e.x; e.x = nx;
+      const En = energyOf(e);
+      if (En < 0) { e.dir = -1; }
+      if (En >= EA && Math.random() < d / lam * sigmaInel(En)) {
+        e.loss += EA; excCount++;
+        const a = nearestAtom(e); if (a) { a.glow = 1; photons.push({ x: toPx(a.x, geo()), y: a.y, t: 0, ang: Math.random() * 6.283 }); }
+      } else if (En >= EION && Math.random() < d / lam * sigmaIon(En)) {
+        e.loss += EION; const g = geo();
+        electrons.push({ x: e.x, E0: 0.05, xs: e.x, loss: 0, y: e.y + (Math.random() - 0.5) * 20, dir: 1, Eg: null });
+      } else if (state.showElastic && Math.random() < d / (lam * 1.4)) {
+        const a = nearestAtom(e); if (a) a.el = 1;
+      }
+      if (e.x >= 1) { const u = Math.random(); e.Eg = energyOf({ ...e, x: 1 }) * u * u; e.x = 1.000001; }
+    } else if (e.x < 1 && e.dir < 0) {
+      e.x += dx; if (e.x <= 0) continue;                         // zurück zur Kathode
+    } else {
+      e.x += dx;
+      if (e.dir > 0 && energyOf(e) <= 0) e.dir = -1;             // vom Gegenfeld umgekehrt
+      if (e.dir < 0 && e.x <= 1) continue;                       // vom Gitter aufgefangen
+      if (e.x >= 1 + GAP) { colCount++; flashA = 1; continue; }   // erreicht A
+    }
+    keep.push(e);
+  }
+  electrons = keep;
+  for (const a of atoms) { a.glow = Math.max(0, a.glow - dt * 1.6); a.el = Math.max(0, a.el - dt * 4); }
+  photons = photons.filter(p => (p.t += dt) < 0.7);
+  flashA = Math.max(0, flashA - dt * 4);
+  rateT += dt / state.speed;
+  if (rateT > 1) { rateExc = excCount / rateT; rateCol = colCount / rateT; excCount = colCount = 0; rateT = 0; }
+}
+
+function eColor(E) {
+  if (E >= EA) return "#e67e22";
+  const t = Math.max(0, Math.min(1, E / EA));
+  const r = Math.round(46 + t * 140), g2 = Math.round(134 - t * 20), b = Math.round(222 - t * 120);
+  return `rgb(${r},${g2},${b})`;
+}
+
+function drawTube() {
+  const { c, w, h } = T, g = geo();
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = "#eef3f8"; c.strokeStyle = "#1f4e79"; c.lineWidth = 1.5;
+  roundRect(c, g.xK - 30, g.top - 12, g.xA - g.xK + 50, g.bot - g.top + 24, 40); c.fill(); c.stroke();
+  // Atome
+  for (const a of atoms) {
+    const px = toPx(a.x, g);
+    if (a.glow > 0) { c.fillStyle = `rgba(142,68,173,${0.25 * a.glow})`; c.beginPath(); c.arc(px, a.y, 6 + 14 * a.glow, 0, 7); c.fill(); }
+    c.fillStyle = a.glow > 0.05 ? mix("#b8c0c8", "#8e44ad", a.glow) : "#b8c0c8";
+    c.beginPath(); c.arc(px, a.y, 5, 0, 7); c.fill();
+    if (a.el > 0) { c.strokeStyle = `rgba(90,100,110,${a.el})`; c.lineWidth = 1; c.beginPath(); c.arc(px, a.y, 8, 0, 7); c.stroke(); }
+  }
+  // Photonen (UV)
+  for (const p of photons) {
+    const r0 = 8 + p.t * 60, a = 1 - p.t / 0.7;
+    c.strokeStyle = `rgba(142,68,173,${a})`; c.lineWidth = 1.4; c.beginPath();
+    for (let s = 0; s <= 14; s++) {
+      const rr = r0 + s * 1.3, off = Math.sin(s * 1.6) * 2.5;
+      const x = p.x + Math.cos(p.ang) * rr - Math.sin(p.ang) * off, y = p.y + Math.sin(p.ang) * rr + Math.cos(p.ang) * off;
+      s ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.stroke();
+  }
+  // Elektroden
+  c.fillStyle = "#222"; c.fillRect(g.xK - 4, g.top + 5, 6, g.bot - g.top - 10);
+  c.strokeStyle = "#222"; c.lineWidth = 2; c.setLineDash([5, 4]);
+  c.beginPath(); c.moveTo(g.xG, g.top + 2); c.lineTo(g.xG, g.bot - 2); c.stroke(); c.setLineDash([]);
+  c.fillStyle = flashA > 0 ? mix("#222222", "#27ae60", flashA) : "#222"; c.fillRect(g.xA - 3, g.top + 5, 6, g.bot - g.top - 10);
+  c.fillStyle = "#1d2733"; c.font = "bold 15px Segoe UI, Arial"; c.textAlign = "center";
+  c.fillText("K", g.xK, g.top - 18); c.fillText("G", g.xG, g.top - 18); c.fillText("A", g.xA, g.top - 18);
+  c.font = "12px Segoe UI, Arial"; c.fillStyle = "#5d6b7a";
+  txt(c, "Beschleunigung: U_B = " + fmt(state.ub) + " V", (g.xK + g.xG) / 2, h - 6, "center");
+  txt(c, "Gegenfeld: U_G = " + fmt(state.ug) + " V", (g.xG + g.xA) / 2, h - 6, "center");
+  // Elektronen
+  for (const e of electrons) {
+    c.fillStyle = eColor(energyOf(e)); c.beginPath(); c.arc(toPx(e.x, g), e.y, 2.6, 0, 7); c.fill();
+  }
+}
+
+function drawEnergy() {
+  const { c, w, h } = EN, g = geo();
+  c.clearRect(0, 0, w, h);
+  const Emax = Math.max(12, Math.min(32, ueff() + 2));
+  const y0 = h - 28, y1 = 12, toY = E => y0 - (E / Emax) * (y0 - y1);
+  // Achsen
+  c.strokeStyle = "#9aa5b1"; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(g.xK, y1); c.lineTo(g.xK, y0); c.lineTo(g.xA + 10, y0); c.stroke();
+  c.fillStyle = "#5d6b7a"; c.font = "12px Segoe UI, Arial"; c.textAlign = "right";
+  for (let E = 0; E <= Emax; E += Emax > 16 ? 5 : 2) { c.fillText(E + " eV", g.xK - 6, toY(E) + 4); c.strokeStyle = "#eef1f4"; c.beginPath(); c.moveTo(g.xK + 1, toY(E)); c.lineTo(g.xA, toY(E)); c.stroke(); }
+  c.textAlign = "center"; c.fillStyle = "#1d2733"; c.font = "bold 13px Segoe UI, Arial";
+  c.fillText("K", g.xK, h - 8); c.fillText("G", g.xG, h - 8); c.fillText("A", g.xA, h - 8);
+  // Schwellen
+  c.setLineDash([6, 4]); c.strokeStyle = "#e67e22"; c.beginPath(); c.moveTo(g.xK, toY(EA)); c.lineTo(g.xG, toY(EA)); c.stroke();
+  c.fillStyle = "#e67e22"; c.font = "12px Segoe UI, Arial"; c.textAlign = "left"; c.fillText("4,9 eV (Anregung)", g.xK + 6, toY(EA) - 4);
+  c.strokeStyle = "#27ae60"; c.beginPath(); c.moveTo(g.xG - 40, toY(state.ug)); c.lineTo(g.xG, toY(state.ug)); c.stroke();
+  c.fillStyle = "#27ae60"; txt(c, "e·U_G", g.xG - 44, toY(state.ug) + 4, "right");
+  c.setLineDash([]);
+  // maximal mögliche Energie (ohne Stöße)
+  const U = ueff(); c.strokeStyle = "#9aa5b1"; c.lineWidth = 1.2; c.beginPath();
+  c.moveTo(g.xK, toY(Math.max(U * 0, 0)));
+  c.lineTo(g.xG, toY(Math.max(U, 0))); c.lineTo(g.xA, toY(Math.max(U - state.ug, 0))); c.stroke();
+  c.fillStyle = "#9aa5b1"; c.textAlign = "left"; c.fillText("ohne Stöße", g.xK + (g.xG - g.xK) * 0.55, toY(Math.max(U, 0) * 0.55) - 8);
+  c.strokeStyle = "#cfd6de"; c.setLineDash([3, 3]); c.beginPath(); c.moveTo(g.xG, y1); c.lineTo(g.xG, y0); c.stroke(); c.setLineDash([]);
+  // Elektronen
+  for (const e of electrons) { const E = energyOf(e); if (E < -0.01) continue; c.fillStyle = eColor(E); c.beginPath(); c.arc(toPx(e.x, g), toY(Math.max(E, 0)), 2.3, 0, 7); c.fill(); }
+}
+
+function drawPlot() {
+  const { c, w, h } = P;
+  c.clearRect(0, 0, w, h);
+  const L = 56, R = w - 16, B = h - 40, Tp = 14;
+  const imax = Math.max(1, ...points.map(p => p.i)) * 1.12;
+  const X = u => L + u / 30 * (R - L), Y = i => B - i / imax * (B - Tp);
+  c.strokeStyle = "#eef1f4"; c.lineWidth = 1; c.fillStyle = "#5d6b7a"; c.font = "12px Segoe UI, Arial"; c.textAlign = "center";
+  for (let u = 0; u <= 30; u += 5) { c.beginPath(); c.moveTo(X(u), Tp); c.lineTo(X(u), B); c.stroke(); c.fillText(u, X(u), B + 16); }
+  txt(c, "Beschleunigungsspannung U_B in V", (L + R) / 2, h - 6, "center");
+  c.save(); c.translate(16, (Tp + B) / 2); c.rotate(-Math.PI / 2); txt(c, "Auffängerstrom I_A", 0, 0, "center"); c.restore();
+  c.strokeStyle = "#9aa5b1"; c.beginPath(); c.moveTo(L, Tp); c.lineTo(L, B); c.lineTo(R, B); c.stroke();
+  if (state.guides) {
+    c.setLineDash([4, 4]); c.strokeStyle = "#c39bd3";
+    for (let n = 1; state.uk + n * EA <= 30; n++) { const u = state.uk + n * EA; c.beginPath(); c.moveTo(X(u), Tp); c.lineTo(X(u), B); c.stroke(); c.fillStyle = "#8e44ad"; c.fillText(fmt(u), X(u), Tp + 10); }
+    c.setLineDash([]);
+  }
+  const s = [...points].sort((a, b) => a.u - b.u);
+  if (s.length > 1) { c.strokeStyle = "#1f4e79"; c.lineWidth = 1.6; c.beginPath(); s.forEach((p, k) => k ? c.lineTo(X(p.u), Y(p.i)) : c.moveTo(X(p.u), Y(p.i))); c.stroke(); }
+  c.fillStyle = "#1f4e79"; for (const p of s) { c.beginPath(); c.arc(X(p.u), Y(p.i), 2.6, 0, 7); c.fill(); }
+  // aktuelle Spannung
+  c.strokeStyle = "#d35400"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(X(state.ub), Tp); c.lineTo(X(state.ub), B); c.stroke();
+}
+
+function txt(c, s, x, y, align = "left") {
+  const parts = s.split(/_(\w)/); const base = c.font, size = parseFloat(base.match(/(\d+(?:\.\d+)?)px/)[1]);
+  const small = base.replace(/\d+(?:\.\d+)?px/, Math.round(size * 0.75) + "px");
+  let w = 0; parts.forEach((p, i) => { c.font = i % 2 ? small : base; w += c.measureText(p).width; });
+  let cx = align === "center" ? x - w / 2 : align === "right" ? x - w : x; const old = c.textAlign; c.textAlign = "left";
+  parts.forEach((p, i) => { c.font = i % 2 ? small : base; c.fillText(p, cx, i % 2 ? y + size * 0.3 : y); cx += c.measureText(p).width; });
+  c.font = base; c.textAlign = old;
+}
+function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function mix(a, b, t) { const p = s => [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)); const A = p(a), B2 = p(b); return `rgb(${A.map((v, i) => Math.round(v + (B2[i] - v) * t)).join(",")})`; }
+
+// ---------- Messung / Bedienung ----------
+function addPoint() {
+  const i = measure();
+  points = points.filter(p => Math.abs(p.u - state.ub) > 0.05);
+  points.push({ u: Math.round(state.ub * 10) / 10, i });
+  $("r_ia").textContent = fmt(i, 1);
+}
+function setUB(v) {
+  state.ub = Math.max(0, Math.min(30, Math.round(v * 10) / 10));
+  $("ub").value = state.ub; $("ubv").textContent = fmt(state.ub) + " V"; $("r_ub").textContent = fmt(state.ub) + " V";
+}
+$("ub").oninput = e => setUB(+e.target.value);
+$("m1").onclick = () => { setUB(state.ub - 0.5); addPoint(); };
+$("p1").onclick = () => { setUB(state.ub + 0.5); addPoint(); };
+$("meas").onclick = addPoint;
+$("ug").oninput = e => { state.ug = +e.target.value; $("ugv").textContent = fmt(state.ug) + " V"; };
+$("uk").oninput = e => { state.uk = +e.target.value; $("ukv").textContent = fmt(state.uk) + " V"; };
+$("dens").onchange = e => { state.lam = +e.target.value; layoutAtoms(); };
+$("speed").oninput = e => state.speed = +e.target.value;
+$("guides").onchange = e => state.guides = e.target.checked;
+$("elastic").onchange = e => state.showElastic = e.target.checked;
+$("clear").onclick = () => { points = []; $("r_ia").textContent = "–"; };
+$("pause").onclick = () => { state.paused = !state.paused; $("pause").textContent = state.paused ? "Weiter" : "Pause"; };
+let autoTimer = null;
+$("auto").onclick = () => {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; $("auto").textContent = "Messreihe 0 → 30 V"; return; }
+  points = []; setUB(0); $("auto").textContent = "Messreihe stoppen";
+  autoTimer = setInterval(() => {
+    addPoint();
+    if (state.ub >= 30) { clearInterval(autoTimer); autoTimer = null; $("auto").textContent = "Messreihe 0 → 30 V"; return; }
+    setUB(state.ub + 0.2);
+  }, 160);
+};
+
+let last = performance.now();
+function loop(t) {
+  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  if (!state.paused) step(dt);
+  drawTube(); drawEnergy(); drawPlot();
+  $("r_exc").textContent = Math.round(rateExc); $("r_col").textContent = Math.round(rateCol);
+  requestAnimationFrame(loop);
+}
+window.addEventListener("resize", resize);
+resize(); setUB(0); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
